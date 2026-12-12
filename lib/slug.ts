@@ -9,6 +9,9 @@ export const SLUG_PATTERN = /^[a-zA-Z0-9_-]+$/;
 export const SLUG_MIN_LENGTH = 3;
 export const SLUG_MAX_LENGTH = 50;
 
+// Top-level route prefixes handled by Vercel before /:slug rewrites.
+export const RESERVED_SLUGS = new Set(['api', 'assets']);
+
 // Character class body extracted from SLUG_PATTERN.source so the allowed
 // character set is defined in exactly one place. Assumes the anchored,
 // single-character-class form `^[<class>]+$` used above.
@@ -23,14 +26,24 @@ const SLUG_STRIP_PATTERN = new RegExp(`[^${SLUG_CLASS_BODY}]`, 'g');
 // underscore-lookalike confusion in copied URLs.
 const SLUG_RANDOM_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
+/** True when s collides with a reserved top-level path prefix. */
+export function isReservedSlug(s: string): boolean {
+  return RESERVED_SLUGS.has(s.toLowerCase());
+}
+
 /** Strip characters disallowed by SLUG_PATTERN, then clamp to SLUG_MAX_LENGTH. */
 export function sanitizeSlug(input: string): string {
   return input.replace(SLUG_STRIP_PATTERN, '').slice(0, SLUG_MAX_LENGTH);
 }
 
-/** True when s matches SLUG_PATTERN and respects the length bounds. */
+/** True when s matches SLUG_PATTERN, length bounds, and is not reserved. */
 export function isSlugValid(s: string): boolean {
-  return SLUG_PATTERN.test(s) && s.length >= SLUG_MIN_LENGTH && s.length <= SLUG_MAX_LENGTH;
+  return (
+    SLUG_PATTERN.test(s) &&
+    s.length >= SLUG_MIN_LENGTH &&
+    s.length <= SLUG_MAX_LENGTH &&
+    !isReservedSlug(s)
+  );
 }
 
 /** Random alphanumeric slug, used for server-side generation. */

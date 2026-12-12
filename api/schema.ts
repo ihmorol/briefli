@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { SHORTLINK_DOMAINS } from '../config.js';
-import { SLUG_PATTERN, SLUG_MIN_LENGTH, SLUG_MAX_LENGTH } from '../lib/slug.js';
+import { SLUG_PATTERN, SLUG_MIN_LENGTH, SLUG_MAX_LENGTH, isReservedSlug } from '../lib/slug.js';
+import { isSafeHttpUrl } from '../lib/url.js';
 
 // Helper to check if URL might cause redirect loop
 const isSelfReferencing = (url: string): boolean => {
@@ -23,13 +24,16 @@ const slugSchema = z.preprocess(
     .min(SLUG_MIN_LENGTH, `Slug must be at least ${SLUG_MIN_LENGTH} characters`)
     .max(SLUG_MAX_LENGTH, `Slug is too long (max ${SLUG_MAX_LENGTH} characters)`)
     .regex(SLUG_PATTERN, "Slug can only contain letters, numbers, hyphens, and underscores")
+    .refine(slug => !isReservedSlug(slug), "This slug is reserved")
     .optional()
 );
 
 export const LinkSchema = z.object({
   slug: slugSchema,
   originalUrl: z.string()
+    .max(2048, "URL is too long")
     .url("Invalid URL format")
+    .refine(isSafeHttpUrl, "URL must start with http:// or https://")
     .refine(url => !isSelfReferencing(url), "Cannot create link pointing to this shortlink service (redirect loop)"),
   description: z.string().max(500, "Description is too long").optional(),
   clicks: z.number().int().nonnegative().optional(),
@@ -39,7 +43,7 @@ export const LinkSchema = z.object({
 });
 
 export const UpdateLinkSchema = LinkSchema.extend({
-  id: z.string()
+  id: z.string().uuid("Invalid link ID")
 });
 
 // AI slug suggestions: both fields optional, but a body with neither is
@@ -48,7 +52,11 @@ export const UpdateLinkSchema = LinkSchema.extend({
 export const SuggestSlugSchema = z
   .object({
     description: z.string().max(500, "Description is too long").optional(),
-    originalUrl: z.string().url("Invalid URL format").optional()
+    originalUrl: z.string()
+      .max(2048, "URL is too long")
+      .url("Invalid URL format")
+      .refine(isSafeHttpUrl, "URL must start with http:// or https://")
+      .optional()
   })
   .refine(
     (data) => !!data.originalUrl || (data.description ?? '').trim().length > 0,
