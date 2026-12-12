@@ -15,7 +15,7 @@ const MAX_SUGGESTIONS = 3;
 async function suggestSlugHandler(req: VercelRequest, res: VercelResponse) {
   // AI calls cost money: only signed-in users may spend it. userId itself is
   // not needed beyond the auth check.
-  await requireUser(req);
+  await requireUser(req, 'Sign in required to use AI slug suggestions');
 
   const validation = SuggestSlugSchema.safeParse(req.body);
   if (!validation.success) {
