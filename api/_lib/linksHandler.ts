@@ -68,14 +68,20 @@ export function createLinksHandler({ supabase, requireUser }: LinksHandlerDeps) 
         const isGeneratedSlug = requestedSlug === undefined;
         const slug = requestedSlug ?? randomSlug();
 
-        const { data: existing } = await supabase
-          .from('links')
-          .select('slug')
-          .eq('slug', slug)
-          .maybeSingle();
+        // Only pre-check user-chosen slugs; auto-generated slugs rely on the
+        // retry loop below so any collision triggers regeneration instead of 409.
+        if (!isGeneratedSlug) {
+          const { data: existing, error: existingError } = await supabase
+            .from('links')
+            .select('slug')
+            .eq('slug', slug)
+            .maybeSingle();
 
-        if (existing) {
-          throw conflict('Slug already exists');
+          if (existingError) throw existingError;
+
+          if (existing) {
+            throw conflict('Slug already exists');
+          }
         }
 
         const insertRow = toRowPatch({
@@ -124,11 +130,13 @@ export function createLinksHandler({ supabase, requireUser }: LinksHandlerDeps) 
 
         const { id, slug: requestedSlug, originalUrl, description, isDeleted } = validation.data;
 
-        const { data: existing } = await supabase
+        const { data: existing, error: existingError } = await supabase
           .from('links')
           .select('slug, user_id, is_personalized')
           .eq('id', id)
           .maybeSingle();
+
+        if (existingError) throw existingError;
 
         if (!existing) {
           throw notFound('Link not found');
@@ -147,11 +155,13 @@ export function createLinksHandler({ supabase, requireUser }: LinksHandlerDeps) 
         const slug = requestedSlug ?? existing.slug;
 
         if (existing.slug !== slug) {
-          const { data: duplicate } = await supabase
+          const { data: duplicate, error: duplicateError } = await supabase
             .from('links')
             .select('slug')
             .eq('slug', slug)
             .maybeSingle();
+
+          if (duplicateError) throw duplicateError;
 
           if (duplicate) {
             throw conflict('Slug already exists');
@@ -171,15 +181,19 @@ export function createLinksHandler({ supabase, requireUser }: LinksHandlerDeps) 
           .update(updates)
           .eq('id', id);
 
-        const { error } = isPublic
-          ? await baseUpdate.eq('is_personalized', false)
-          : await baseUpdate.eq('user_id', userId!).eq('is_personalized', true);
+        const { data: updated, error } = isPublic
+          ? await baseUpdate.eq('is_personalized', false).select('id').maybeSingle()
+          : await baseUpdate.eq('user_id', userId!).eq('is_personalized', true).select('id').maybeSingle();
 
         if (error) {
           if (isUniqueViolation(error)) {
             throw conflict('Slug already exists');
           }
           throw error;
+        }
+
+        if (!updated) {
+          throw notFound('Link not found');
         }
 
         return res.status(200).json({ success: true });
@@ -191,11 +205,13 @@ export function createLinksHandler({ supabase, requireUser }: LinksHandlerDeps) 
           throw badRequest('Valid link ID is required');
         }
 
-        const { data: existing } = await supabase
+        const { data: existing, error: existingError } = await supabase
           .from('links')
           .select('user_id, is_personalized')
           .eq('id', id)
           .maybeSingle();
+
+        if (existingError) throw existingError;
 
         if (!existing) {
           throw notFound('Link not found');
@@ -216,11 +232,15 @@ export function createLinksHandler({ supabase, requireUser }: LinksHandlerDeps) 
           .update(toRowPatch({ isDeleted: true }))
           .eq('id', id);
 
-        const { error } = isPublic
-          ? await baseDelete.eq('is_personalized', false)
-          : await baseDelete.eq('user_id', userId!).eq('is_personalized', true);
+        const { data: deleted, error } = isPublic
+          ? await baseDelete.eq('is_personalized', false).select('id').maybeSingle()
+          : await baseDelete.eq('user_id', userId!).eq('is_personalized', true).select('id').maybeSingle();
 
         if (error) throw error;
+
+        if (!deleted) {
+          throw notFound('Link not found');
+        }
 
         return res.status(200).json({ success: true });
       }

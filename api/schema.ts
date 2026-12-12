@@ -42,8 +42,13 @@ export const LinkSchema = z.object({
   isDeleted: z.boolean().default(false)
 });
 
-export const UpdateLinkSchema = LinkSchema.extend({
-  id: z.string().uuid("Invalid link ID")
+export const UpdateLinkSchema = LinkSchema.pick({
+  slug: true,
+  originalUrl: true,
+  description: true
+}).extend({
+  id: z.string().uuid("Invalid link ID"),
+  isDeleted: z.boolean().optional()
 });
 
 // AI slug suggestions: both fields optional, but a body with neither is

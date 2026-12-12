@@ -49,19 +49,28 @@ export function isSlugValid(s: string): boolean {
 /** Random alphanumeric slug, used for server-side generation. */
 export function randomSlug(length = 6): string {
   const cryptoApi = globalThis.crypto;
-  if (cryptoApi && typeof cryptoApi.getRandomValues === 'function') {
-    const bytes = new Uint32Array(length);
-    cryptoApi.getRandomValues(bytes);
+
+  const generate = (): string => {
+    if (cryptoApi && typeof cryptoApi.getRandomValues === 'function') {
+      const bytes = new Uint32Array(length);
+      cryptoApi.getRandomValues(bytes);
+      let result = '';
+      for (let i = 0; i < length; i++) {
+        result += SLUG_RANDOM_CHARS.charAt(bytes[i] % SLUG_RANDOM_CHARS.length);
+      }
+      return result;
+    }
+
     let result = '';
     for (let i = 0; i < length; i++) {
-      result += SLUG_RANDOM_CHARS.charAt(bytes[i] % SLUG_RANDOM_CHARS.length);
+      result += SLUG_RANDOM_CHARS.charAt(Math.floor(Math.random() * SLUG_RANDOM_CHARS.length));
     }
     return result;
-  }
+  };
 
-  let result = '';
-  for (let i = 0; i < length; i++) {
-    result += SLUG_RANDOM_CHARS.charAt(Math.floor(Math.random() * SLUG_RANDOM_CHARS.length));
+  let slug = generate();
+  while (isReservedSlug(slug)) {
+    slug = generate();
   }
-  return result;
+  return slug;
 }
