@@ -8,7 +8,7 @@ import { TrashModal } from './components/TrashModal';
 import { StorageService } from './services/storageService';
 import { useAppState } from './hooks/useAppState';
 import { useToast } from './context/ToastContext';
-import { SignedIn, SignedOut, SignIn, useAuth } from "@clerk/clerk-react";
+import { useAuth, SignIn } from "@clerk/clerk-react";
 import "./index.css"
 
 type TabType = 'public' | 'personalized';
@@ -94,13 +94,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-       <SignedOut>
-         {/* Allow viewing Public links even when signed out? 
-             User said "Public links... visible to everyone".
-             So we should render the main UI but restrict Personalized tab.
-         */}
-      </SignedOut>
-      
         <Header 
           searchQuery={searchQuery} 
           setSearchQuery={setSearchQuery} 
@@ -157,7 +150,7 @@ export default function App() {
                     <p className="text-slate-500 max-w-md text-center text-sm md:text-base mb-4 lg:mb-6 px-4">You need to sign in to access and create your personalized links.</p>
                   </div>
                   <div className="pb-4 lg:pb-0">
-                    <SignIn />
+                    <SignIn routing="hash" />
                   </div>
                  </div>
               </div>

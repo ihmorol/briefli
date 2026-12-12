@@ -93,16 +93,26 @@ interface LinkCardProps {
 
 export const LinkCard: React.FC<LinkCardProps> = ({ link, onEdit, onDelete, viewMode }) => {
   const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasSafeUrl = isSafeHttpUrl(link.originalUrl);
+
+  useEffect(() => () => {
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+  }, []);
 
   // Ensure base url ends with slash for display
   const cleanBase = BASE_URL.endsWith('/') ? BASE_URL : `${BASE_URL}/`;
   const fullShortLink = `${cleanBase}${link.slug}`;
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(fullShortLink);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(fullShortLink);
+      setCopied(true);
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Ignore clipboard permission errors in restricted browser contexts.
+    }
   };
 
   const formattedDate = new Date(link.createdAt).toLocaleDateString(undefined, {
@@ -142,7 +152,7 @@ export const LinkCard: React.FC<LinkCardProps> = ({ link, onEdit, onDelete, view
         </div>
 
         <div className="flex items-center gap-3 sm:gap-6 self-end sm:self-center w-full sm:w-auto justify-between sm:justify-end">
-           <div className="flex items-center gap-1 text-slate-600 text-xs" title="Clicks (Simulated)">
+           <div className="flex items-center gap-1 text-slate-600 text-xs" title="Total clicks">
              <MousePointerClick className="w-3 h-3" />
              {link.clicks}
            </div>

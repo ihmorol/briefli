@@ -31,6 +31,7 @@ export const LinkModal: React.FC<LinkModalProps> = ({
   const [description, setDescription] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestionError, setSuggestionError] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialData) {
@@ -44,6 +45,7 @@ export const LinkModal: React.FC<LinkModalProps> = ({
       setDescription('');
     }
     setSuggestions([]);
+    setSuggestionError(null);
   }, [initialData, isOpen]);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -59,13 +61,14 @@ export const LinkModal: React.FC<LinkModalProps> = ({
     if (!originalUrl) return;
     setIsGenerating(true);
     setSuggestions([]);
+    setSuggestionError(null);
 
     try {
       const results = await getSuggestions({ originalUrl, description });
       setSuggestions(results);
     } catch (e) {
-      // Same UX as before: on failure no suggestions are shown.
-      console.error('Failed to fetch slug suggestions:', e);
+      const message = e instanceof Error ? e.message : 'Failed to fetch slug suggestions';
+      setSuggestionError(message);
     } finally {
       setIsGenerating(false);
     }
@@ -160,6 +163,11 @@ export const LinkModal: React.FC<LinkModalProps> = ({
             </p>
 
             {/* AI Suggestions */}
+            {suggestionError && (
+              <p className="mt-2 text-xs text-red-400" role="alert">
+                {suggestionError}
+              </p>
+            )}
             {suggestions.length > 0 && (
               <div className="mt-3 animate-in fade-in slide-in-from-top-2">
                 <p className="text-xs text-slate-500 mb-2">AI Suggestions:</p>

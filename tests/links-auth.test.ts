@@ -52,8 +52,12 @@ function makeSeedRows(): LinkRow[] {
 
 // In-memory mock implementing the Supabase query builder chain used by
 // createLinksHandler (select/insert/update + eq/order/maybeSingle/single).
-function createMockSupabase(initialRows: LinkRow[]) {
+function createMockSupabase(
+  initialRows: LinkRow[],
+  options: { failFirstInsertWith23505?: boolean } = {}
+) {
   const rows: LinkRow[] = initialRows.map((row) => ({ ...row }));
+  let insertAttempts = 0;
 
   class LinksQuery implements PromiseLike<{ data: LinkRow[] | null; error: unknown }> {
     private filters: Array<{ column: keyof LinkRow; value: unknown }> = [];
@@ -89,12 +93,19 @@ function createMockSupabase(initialRows: LinkRow[]) {
 
     private matchingRows(): LinkRow[] {
       return rows.filter((row) =>
-        this.filters.every((filter) => row[filter.column] === filter.value)
+        this.filters.every((filter) =>
+          // Match Postgres `= value` semantics: NULL never equals anything via `=`.
+          row[filter.column] !== null && row[filter.column] === filter.value
+        )
       );
     }
 
     private execute(): { data: LinkRow[] | null; error: unknown } {
       if (this.op === 'insert') {
+        insertAttempts += 1;
+        if (options.failFirstInsertWith23505 && insertAttempts === 1) {
+          return { data: null, error: { code: '23505', message: 'duplicate key value' } };
+        }
         const slugTaken = rows.some((row) => row.slug === this.patch.slug);
         if (slugTaken) {
           return { data: null, error: { code: '23505', message: 'duplicate key value' } };
@@ -116,7 +127,7 @@ function createMockSupabase(initialRows: LinkRow[]) {
 
       if (this.op === 'update') {
         const matches = this.matchingRows();
-        if (this.patch.slug !== undefined) {
+        if (matches.length > 0 && this.patch.slug !== undefined) {
           const matchIds = new Set(matches.map((m) => m.id));
           const conflictRow = rows.find(
             (row) => row.slug === this.patch.slug && !matchIds.has(row.id)
@@ -162,6 +173,7 @@ function createMockSupabase(initialRows: LinkRow[]) {
 
   return {
     rows,
+    getInsertAttempts: () => insertAttempts,
     client: {
       from(table: string) {
         assert.equal(table, 'links');
@@ -462,4 +474,99 @@ test('DELETE allows anonymous soft-delete on public links and fails closed on pe
     query: { id: MALFORMED_ID }
   });
   assert.equal(malformedDelete.status, 401);
+});
+
+test('PUT preserves is_deleted when omitted and returns 404 if row cannot match scoped WHERE', async () => {
+  const { db, handler } = buildTestApp();
+  db.rows.push({
+    id: '44444444-4444-4444-8444-444444444444',
+    created_at: '2026-01-04T00:00:00.000Z',
+    slug: 'trashed-public',
+    original_url: 'https://example.com/trashed',
+    description: 'In trash',
+    clicks: 1,
+    user_id: null,
+    is_personalized: false,
+    is_deleted: true
+  });
+  db.rows.push({
+    id: '55555555-5555-4555-8555-555555555555',
+    created_at: '2026-01-05T00:00:00.000Z',
+    slug: 'legacy-owned-null-flag',
+    original_url: 'https://example.com/legacy-owned',
+    description: 'Null is_personalized with owner',
+    clicks: 0,
+    user_id: 'user_a',
+    is_personalized: null,
+    is_deleted: false
+  });
+
+  // Omitting isDeleted must NOT silently restore a trashed link
+  const editWithoutFlag = await invokeLinks(handler, {
+    method: 'PUT',
+    body: {
+      id: '44444444-4444-4444-8444-444444444444',
+      originalUrl: 'https://example.com/trashed-v2'
+    }
+  });
+  assert.equal(editWithoutFlag.status, 200);
+  const trashedRow = db.rows.find((r) => r.id === '44444444-4444-4444-8444-444444444444')!;
+  assert.equal(trashedRow.is_deleted, true);
+  assert.equal(trashedRow.original_url, 'https://example.com/trashed-v2');
+
+  // If scoped UPDATE matches 0 rows (e.g. legacy null is_personalized), return 404 not 200
+  const zeroRowUpdate = await invokeLinks(handler, {
+    method: 'PUT',
+    token: 'token-a',
+    body: {
+      id: '55555555-5555-4555-8555-555555555555',
+      originalUrl: 'https://example.com/x'
+    }
+  });
+  assert.equal(zeroRowUpdate.status, 404);
+});
+
+test('POST with omitted slug retries on insert 23505 collision and DB select errors surface as 500', async () => {
+  const db = createMockSupabase(makeSeedRows(), { failFirstInsertWith23505: true });
+  const retryingHandler = withApi(
+    createLinksHandler({ supabase: db.client, requireUser: fakeRequireUser }),
+    ['GET', 'POST', 'PUT', 'DELETE']
+  );
+
+  const retryRes = await invokeLinks(retryingHandler, {
+    method: 'POST',
+    body: { originalUrl: 'https://example.com/retry-me' }
+  });
+  assert.equal(retryRes.status, 201);
+  assert.equal(db.getInsertAttempts(), 2);
+
+  // Supabase lookup failure should surface 500 instead of masked 404
+  const failingClient = {
+    from() {
+      return {
+        select() { return this; },
+        eq() { return this; },
+        async maybeSingle() {
+          return { data: null, error: { code: 'PGRST000', message: 'db down' } };
+        }
+      };
+    }
+  } as unknown as Pick<SupabaseClient, 'from'>;
+
+  const failingHandler = withApi(
+    createLinksHandler({ supabase: failingClient, requireUser: fakeRequireUser }),
+    ['GET', 'POST', 'PUT', 'DELETE']
+  );
+
+  const putErr = await invokeLinks(failingHandler, {
+    method: 'PUT',
+    body: { id: PUBLIC_ID, originalUrl: 'https://example.com' }
+  });
+  assert.equal(putErr.status, 500);
+
+  const delErr = await invokeLinks(failingHandler, {
+    method: 'DELETE',
+    query: { id: PUBLIC_ID }
+  });
+  assert.equal(delErr.status, 500);
 });

@@ -66,13 +66,17 @@ test('LinkSchema rejects unsafe URLs, long URLs, redirect loops, and reserved sl
   }
 });
 
-test('UpdateLinkSchema enforces UUID format on id', () => {
+test('UpdateLinkSchema enforces UUID format and omits default isDeleted/isPersonalized', () => {
   const valid = UpdateLinkSchema.safeParse({
     id: '11111111-1111-4111-8111-111111111111',
     originalUrl: 'https://example.com',
     slug: 'updated'
   });
   assert.equal(valid.success, true);
+  if (valid.success) {
+    assert.equal(valid.data.isDeleted, undefined);
+    assert.equal('isPersonalized' in valid.data, false);
+  }
 
   const invalid = UpdateLinkSchema.safeParse({
     id: 'not-a-uuid',
