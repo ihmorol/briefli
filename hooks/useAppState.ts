@@ -76,7 +76,12 @@ export const useAppState = () => {
         const currentLink = linksByIdRef.current[id];
         if (!currentLink) throw new Error('Link not found');
 
-        const updatedLink = { ...currentLink, ...linkData, isPersonalized: linkData.isPersonalized };
+        const updatedLink = {
+          ...currentLink,
+          ...linkData,
+          slug: linkData.slug || currentLink.slug,
+          isPersonalized: linkData.isPersonalized
+        };
 
         await StorageService.updateLink(updatedLink, token);
 
