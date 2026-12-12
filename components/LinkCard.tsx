@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Copy, Edit2, Trash2, ExternalLink, MoreVertical, MousePointerClick, Link as LinkIcon } from 'lucide-react';
 import { ShortLink } from '../types';
 import { BASE_URL } from '../config';
+import { isSafeHttpUrl } from '../lib/url';
 
 // How long the delete button stays in its "Confirm?" state before reverting.
 const CONFIRM_RESET_MS = 3000;
@@ -92,15 +93,26 @@ interface LinkCardProps {
 
 export const LinkCard: React.FC<LinkCardProps> = ({ link, onEdit, onDelete, viewMode }) => {
   const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasSafeUrl = isSafeHttpUrl(link.originalUrl);
+
+  useEffect(() => () => {
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+  }, []);
 
   // Ensure base url ends with slash for display
   const cleanBase = BASE_URL.endsWith('/') ? BASE_URL : `${BASE_URL}/`;
   const fullShortLink = `${cleanBase}${link.slug}`;
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(fullShortLink);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(fullShortLink);
+      setCopied(true);
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Ignore clipboard permission errors in restricted browser contexts.
+    }
   };
 
   const formattedDate = new Date(link.createdAt).toLocaleDateString(undefined, {
@@ -123,18 +135,24 @@ export const LinkCard: React.FC<LinkCardProps> = ({ link, onEdit, onDelete, view
                 </span>
              )}
           </div>
-          <a
-            href={link.originalUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-slate-500 text-xs truncate hover:text-slate-300 block mt-1"
-          >
-            {link.originalUrl}
-          </a>
+          {hasSafeUrl ? (
+            <a
+              href={link.originalUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-slate-500 text-xs truncate hover:text-slate-300 block mt-1"
+            >
+              {link.originalUrl}
+            </a>
+          ) : (
+            <span className="text-slate-500 text-xs truncate block mt-1">
+              {link.originalUrl}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-3 sm:gap-6 self-end sm:self-center w-full sm:w-auto justify-between sm:justify-end">
-           <div className="flex items-center gap-1 text-slate-600 text-xs" title="Clicks (Simulated)">
+           <div className="flex items-center gap-1 text-slate-600 text-xs" title="Total clicks">
              <MousePointerClick className="w-3 h-3" />
              {link.clicks}
            </div>
@@ -173,15 +191,21 @@ export const LinkCard: React.FC<LinkCardProps> = ({ link, onEdit, onDelete, view
         {link.description && (
           <p className="text-sm text-slate-300 line-clamp-2 mb-2">{link.description}</p>
         )}
-        <a
-          href={link.originalUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-xs text-slate-500 hover:text-slate-300 truncate flex items-center gap-1 w-full"
-        >
-          {link.originalUrl}
-          <ExternalLink className="w-3 h-3 flex-shrink-0" />
-        </a>
+        {hasSafeUrl ? (
+          <a
+            href={link.originalUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs text-slate-500 hover:text-slate-300 truncate flex items-center gap-1 w-full"
+          >
+            {link.originalUrl}
+            <ExternalLink className="w-3 h-3 flex-shrink-0" />
+          </a>
+        ) : (
+          <span className="text-xs text-slate-500 truncate flex items-center gap-1 w-full">
+            {link.originalUrl}
+          </span>
+        )}
       </div>
 
       <div className="flex items-center justify-between pt-4 border-t border-slate-800/50 mt-auto">

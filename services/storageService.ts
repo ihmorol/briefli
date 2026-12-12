@@ -87,7 +87,6 @@ export const StorageService = {
         slug: updatedLink.slug,
         originalUrl: updatedLink.originalUrl,
         description: updatedLink.description,
-        clicks: updatedLink.clicks,
         isDeleted: updatedLink.isDeleted
       })
     });
@@ -101,7 +100,7 @@ export const StorageService = {
     const headers: HeadersInit = {};
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    const response = await fetchWithRetry(`${API_BASE}/links?id=${id}`, {
+    const response = await fetchWithRetry(`${API_BASE}/links?id=${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers
     });

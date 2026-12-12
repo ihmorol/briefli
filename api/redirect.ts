@@ -1,6 +1,7 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabase } from './_lib/supabase.js';
+import { isSafeHttpUrl } from '../lib/url.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const { slug } = req.query;
@@ -43,6 +44,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .from('links')
         .update({ clicks: (current?.clicks ?? 0) + 1 })
         .eq('id', link.id);
+    }
+
+    if (!isSafeHttpUrl(link.original_url)) {
+      return res.redirect(302, '/?error=invalid_url');
     }
 
     // Redirect to original URL

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link as LinkIcon, Search, Plus } from 'lucide-react';
-import { UserButton } from "@clerk/clerk-react";
+import { SignedIn, SignedOut, SignInButton, UserButton } from "@clerk/clerk-react";
 
 interface SearchBarProps {
   searchQuery: string;
@@ -48,7 +48,7 @@ export const Header: React.FC<HeaderProps> = ({
             <LinkIcon className="w-5 h-5 text-white" />
           </div>
           <h1 className="text-xl font-bold bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent hidden sm:block">
-            BriefLi
+            Briefly
           </h1>
         </div>
 
@@ -63,7 +63,19 @@ export const Header: React.FC<HeaderProps> = ({
             Create Link
           </button>
 
-          <UserButton />
+          <SignedOut>
+            <SignInButton mode="modal">
+              <button
+                type="button"
+                className="px-3 py-2 text-sm font-medium text-slate-300 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg transition-colors"
+              >
+                Sign In
+              </button>
+            </SignInButton>
+          </SignedOut>
+          <SignedIn>
+            <UserButton />
+          </SignedIn>
         </div>
       </div>
 

@@ -8,7 +8,7 @@ import { TrashModal } from './components/TrashModal';
 import { StorageService } from './services/storageService';
 import { useAppState } from './hooks/useAppState';
 import { useToast } from './context/ToastContext';
-import { SignedIn, SignedOut, SignIn, useAuth } from "@clerk/clerk-react";
+import { useAuth, SignIn } from "@clerk/clerk-react";
 import "./index.css"
 
 type TabType = 'public' | 'personalized';
@@ -39,10 +39,19 @@ export default function App() {
   // Tabs
   const [activeTab, setActiveTab] = useState<TabType>('public');
 
+  const handleOpenCreate = () => {
+    if (activeTab === 'personalized' && !isSignedIn) {
+      showError('Sign in to create personalized links, or switch to Public Links.');
+      return;
+    }
+    setEditingLink(undefined);
+    setIsLinkModalOpen(true);
+  };
+
   const handleSaveLink = async (linkData: Omit<ShortLink, 'id' | 'createdAt' | 'clicks'>) => {
-    // Determine isPersonalized based on active tab
-    const isPersonalized = activeTab === 'personalized';
-    
+    // Keep the link's existing visibility when editing; new links follow the active tab.
+    const isPersonalized = editingLink ? Boolean(editingLink.isPersonalized) : activeTab === 'personalized';
+
     // Safety check just in case
     if (isPersonalized && !isSignedIn) {
         showError('You must be signed in to create personalized links.');
@@ -85,17 +94,10 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-       <SignedOut>
-         {/* Allow viewing Public links even when signed out? 
-             User said "Public links... visible to everyone".
-             So we should render the main UI but restrict Personalized tab.
-         */}
-      </SignedOut>
-      
         <Header 
           searchQuery={searchQuery} 
           setSearchQuery={setSearchQuery} 
-          onOpenCreate={() => { setEditingLink(undefined); setIsLinkModalOpen(true); }}
+          onOpenCreate={handleOpenCreate}
         />
 
         <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full relative">
@@ -148,7 +150,7 @@ export default function App() {
                     <p className="text-slate-500 max-w-md text-center text-sm md:text-base mb-4 lg:mb-6 px-4">You need to sign in to access and create your personalized links.</p>
                   </div>
                   <div className="pb-4 lg:pb-0">
-                    <SignIn />
+                    <SignIn routing="hash" />
                   </div>
                  </div>
               </div>
@@ -168,7 +170,7 @@ export default function App() {
                   </p>
                   {!searchQuery && (
                     <button
-                      onClick={() => { setEditingLink(undefined); setIsLinkModalOpen(true); }}
+                      onClick={handleOpenCreate}
                       className="inline-flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors border border-slate-700"
                     >
                       <Plus className="w-4 h-4" />
@@ -203,7 +205,7 @@ export default function App() {
 
         {/* Floating Action Button (Mobile) */}
         <button
-          onClick={() => { setEditingLink(undefined); setIsLinkModalOpen(true); }}
+          onClick={handleOpenCreate}
           className="sm:hidden fixed bottom-6 right-6 bg-primary-600 text-white p-4 rounded-full shadow-xl shadow-primary-900/40 z-30 active:scale-95 transition-transform"
         >
           <Plus className="w-6 h-6" />
@@ -216,6 +218,8 @@ export default function App() {
             onClose={() => { setIsLinkModalOpen(false); setEditingLink(undefined); }}
             onSave={handleSaveLink}
             initialData={editingLink}
+            isSignedIn={!!isSignedIn}
+            isPersonalized={editingLink ? Boolean(editingLink.isPersonalized) : activeTab === 'personalized'}
             getSuggestions={getSuggestions}
           />
         )}

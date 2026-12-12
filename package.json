@@ -1,5 +1,5 @@
 {
-  "name": "ihm-briefli",
+  "name": "briefly",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -7,6 +7,7 @@
     "dev": "vite",
     "start": "vercel dev",
     "typecheck": "tsc --noEmit",
+    "test": "node --import ./tests/ts-loader.mjs --test tests/*.test.ts",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview"
   },

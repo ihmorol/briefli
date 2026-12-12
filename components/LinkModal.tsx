@@ -9,18 +9,29 @@ interface LinkModalProps {
   onClose: () => void;
   onSave: (data: Omit<ShortLink, 'id' | 'createdAt' | 'clicks'>) => void;
   initialData?: ShortLink;
+  isSignedIn: boolean;
+  isPersonalized: boolean;
   // AI suggestions call the authenticated /api/suggest-slug endpoint; the
   // Clerk token is owned by App.tsx, so it hands down a ready-to-call
   // callback instead of this component touching auth directly.
   getSuggestions: (payload: { description?: string; originalUrl?: string }) => Promise<string[]>;
 }
 
-export const LinkModal: React.FC<LinkModalProps> = ({ isOpen, onClose, onSave, initialData, getSuggestions }) => {
+export const LinkModal: React.FC<LinkModalProps> = ({
+  isOpen,
+  onClose,
+  onSave,
+  initialData,
+  isSignedIn,
+  isPersonalized,
+  getSuggestions
+}) => {
   const [originalUrl, setOriginalUrl] = useState('');
   const [slug, setSlug] = useState('');
   const [description, setDescription] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestionError, setSuggestionError] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialData) {
@@ -34,6 +45,7 @@ export const LinkModal: React.FC<LinkModalProps> = ({ isOpen, onClose, onSave, i
       setDescription('');
     }
     setSuggestions([]);
+    setSuggestionError(null);
   }, [initialData, isOpen]);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -49,13 +61,14 @@ export const LinkModal: React.FC<LinkModalProps> = ({ isOpen, onClose, onSave, i
     if (!originalUrl) return;
     setIsGenerating(true);
     setSuggestions([]);
+    setSuggestionError(null);
 
     try {
       const results = await getSuggestions({ originalUrl, description });
       setSuggestions(results);
     } catch (e) {
-      // Same UX as before: on failure no suggestions are shown.
-      console.error('Failed to fetch slug suggestions:', e);
+      const message = e instanceof Error ? e.message : 'Failed to fetch slug suggestions';
+      setSuggestionError(message);
     } finally {
       setIsGenerating(false);
     }
@@ -70,9 +83,18 @@ export const LinkModal: React.FC<LinkModalProps> = ({ isOpen, onClose, onSave, i
       <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl animate-in zoom-in-95 duration-200 overflow-hidden">
         
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800">
-          <h3 className="text-lg font-semibold text-white">
-            {initialData ? 'Edit Shortlink' : 'Create New Link'}
-          </h3>
+          <div className="flex items-center gap-2.5">
+            <h3 className="text-lg font-semibold text-white">
+              {initialData ? 'Edit Shortlink' : 'Create New Link'}
+            </h3>
+            <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full border ${
+              isPersonalized
+                ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                : 'bg-primary-500/10 text-primary-300 border-primary-500/30'
+            }`}>
+              {isPersonalized ? 'Personalized' : 'Public'}
+            </span>
+          </div>
           <button onClick={onClose} className="text-slate-400 hover:text-white transition-colors">
             <X className="w-5 h-5" />
           </button>
@@ -113,11 +135,12 @@ export const LinkModal: React.FC<LinkModalProps> = ({ isOpen, onClose, onSave, i
               <button
                 type="button"
                 onClick={handleGenerateSlugs}
-                disabled={!originalUrl || isGenerating}
+                disabled={!isSignedIn || !originalUrl || isGenerating}
+                title={!isSignedIn ? 'Sign in to use AI slug suggestions' : 'Generate AI slug suggestions'}
                 className="text-xs flex items-center gap-1 text-primary-400 hover:text-primary-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 {isGenerating ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
-                {isGenerating ? 'Thinking...' : 'AI Suggest'}
+                {isGenerating ? 'Thinking...' : !isSignedIn ? 'Sign in for AI' : 'AI Suggest'}
               </button>
             </div>
             
@@ -140,6 +163,11 @@ export const LinkModal: React.FC<LinkModalProps> = ({ isOpen, onClose, onSave, i
             </p>
 
             {/* AI Suggestions */}
+            {suggestionError && (
+              <p className="mt-2 text-xs text-red-400" role="alert">
+                {suggestionError}
+              </p>
+            )}
             {suggestions.length > 0 && (
               <div className="mt-3 animate-in fade-in slide-in-from-top-2">
                 <p className="text-xs text-slate-500 mb-2">AI Suggestions:</p>
